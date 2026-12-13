@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>管理后台 · 资料收集</title>
+  <link rel="icon" href="/favicon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="side-logo">收</div>
+      <div>
+        <div class="side-name">资料收集</div>
+        <div class="side-sub">管理后台</div>
+      </div>
+    </div>
+    <nav class="side-nav" id="sideNav"></nav>
+    <div class="side-foot">
+      <div class="side-user" id="sideUser"></div>
+      <button class="btn ghost sm block" id="toPwa">进入采集端</button>
+      <button class="btn ghost sm block" id="logoutBtn">退出登录</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">概览</h1>
+        <p id="pageSub" class="muted small"></p>
+      </div>
+      <div class="top-actions" id="topActions"></div>
+    </header>
+    <div class="content" id="body">
+      <div class="empty"><span class="spinner dark"></span></div>
+    </div>
+  </div>
+
+  <div id="drawerHost"></div>
+  <div id="toast-host"></div>
+
+  <script type="module" src="/admin/admin.js"></script>
+</body>
+</html>

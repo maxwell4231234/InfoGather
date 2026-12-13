@@ -1,0 +1,28 @@
+{
+  "name": "infogather",
+  "version": "3.2.1",
+  "private": true,
+  "type": "module",
+  "description": "资料收集 PWA 系统（MariaDB 版）",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node start.mjs",
+    "dev": "node --no-warnings --watch server/index.js",
+    "migrate": "node scripts/migrate.mjs",
+    "icons": "node scripts/gen-icons.mjs",
+    "test": "node scripts/smoke-test.mjs && node scripts/e2e-ui.mjs",
+    "smoke": "node scripts/smoke-test.mjs",
+    "e2e": "node scripts/e2e-ui.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^4.22.0",
+    "mysql2": "^3.26.6",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.1.0"
+  }
+}
