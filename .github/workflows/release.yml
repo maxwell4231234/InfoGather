@@ -44,10 +44,17 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          # 正文取自标签注释（首行是标题，不重复进正文）；标签无注释时退回归属提交的说明
+          # checkout 为 tag 事件建的是轻量标签，注释会丢；先把带注释的 tag 对象取回来
+          git fetch --force --tags origin '+refs/tags/*:refs/tags/*' >/dev/null 2>&1 || true
+          # 正文取自标签注释（首行是标题，不重复进正文）
           git tag -l --format='%(contents:body)' "$tag" > "${RUNNER_TEMP}/notes.md" || true
+          # 兜底：标签无注释 → 版本说明文件 → 归属提交说明
           if [[ ! -s "${RUNNER_TEMP}/notes.md" ]]; then
-            git log -1 --format='%B' "$tag" > "${RUNNER_TEMP}/notes.md"
+            if [[ -f ".github/release-notes/${tag}.md" ]]; then
+              cp ".github/release-notes/${tag}.md" "${RUNNER_TEMP}/notes.md"
+            else
+              git log -1 --format='%B' "$tag" > "${RUNNER_TEMP}/notes.md"
+            fi
           fi
           echo "--- 发布说明 ---"
           cat "${RUNNER_TEMP}/notes.md"
