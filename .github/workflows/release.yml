@@ -1,7 +1,8 @@
 name: Release
 
-# 打 tag 即发布：自动按 tag 源码打包（git archive，遵守 .gitattributes 的 export-ignore），
+# 打 tag 即发布：按 tag 源码打包（git archive，遵守 .gitattributes 的 export-ignore），
 # 生成 SHA256SUMS 一并上传，包名 infogather-<版本>.tar.gz。
+# 幂等：Release 已存在时改为更新说明并覆盖资产，不会报错也不会产生第二个 Release。
 
 on:
   push:
@@ -39,13 +40,33 @@ jobs:
           cat SHA256SUMS
           echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
 
-      - name: 发布 Release
+      - name: 生成发布说明
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          # 正文取自标签注释（首行是标题，不重复进正文）；标签无注释时退回归属提交的说明
+          git tag -l --format='%(contents:body)' "$tag" > "${RUNNER_TEMP}/notes.md" || true
+          if [[ ! -s "${RUNNER_TEMP}/notes.md" ]]; then
+            git log -1 --format='%B' "$tag" > "${RUNNER_TEMP}/notes.md"
+          fi
+          echo "--- 发布说明 ---"
+          cat "${RUNNER_TEMP}/notes.md"
+
+      - name: 发布或更新 Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          gh release create "$tag" "${{ steps.pkg.outputs.pkg }}" SHA256SUMS \
-            --title "InfoGather ${tag}" \
-            --notes-from-tag \
-            --verify-tag
+          asset="${{ steps.pkg.outputs.pkg }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "InfoGather ${tag}" --notes-file "${RUNNER_TEMP}/notes.md"
+            gh release upload "$tag" "$asset" SHA256SUMS --clobber
+            echo "已更新既有 Release：$tag"
+          else
+            gh release create "$tag" "$asset" SHA256SUMS \
+              --title "InfoGather ${tag}" \
+              --notes-file "${RUNNER_TEMP}/notes.md" \
+              --verify-tag
+            echo "已创建 Release：$tag"
+          fi
