@@ -1,0 +1,7 @@
+# 发布包（git archive）内容控制：这些文件只服务于仓库本身，不进发布包
+.gitignore export-ignore
+.gitattributes export-ignore
+.github/ export-ignore
+.prod-verify.mjs export-ignore
+.prod-verify-mx2.mjs export-ignore
+.prod-verify-wm.mjs export-ignore

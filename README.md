@@ -117,23 +117,146 @@ npm test        # 两套依次跑
 
 ## 生产部署（Debian + nginx + MariaDB）
 
+面向一台全新的 Debian 11/12（Ubuntu 22.04+ 同理）服务器，从零到可访问约 5 分钟。脚本**幂等可重跑**：重跑只更新代码与配置，不动数据库和图片。
+
+### 第 0 步 · 前置条件
+
+| 项 | 要求 | 自查 |
+| --- | --- | --- |
+| 系统 | Debian 11/12、Ubuntu 22.04+ | `cat /etc/os-release` |
+| Node.js | ≥ 20.6（推荐 22 LTS），必须装在 `/usr/bin` 或 `/usr/local/bin` | `node -v` |
+| MariaDB | ≥ 10.6，且存在 `mariadb` 或 `mysql` 客户端命令 | `mariadb --version` |
+| nginx | 近期版本即可（不想用可 `SETUP_NGINX=0`） | `nginx -v` |
+| 磁盘 | 图片会持续增长，`/var/lib/infogather` 建议单独挂载 | `df -h` |
+| 端口 | 80/443 对外放行；3000 只监听 `127.0.0.1` | 云厂商安全组 |
+
 ```bash
-sudo bash deploy/deploy.sh            # 交互式，9 步引导
-sudo bash deploy/deploy.sh --check    # 试运行：只校验参数与产物，不改系统（非 root 也可）
-bash deploy/deploy.sh --emit nginx    # 只输出 nginx 配置，供审阅/纳入自有自动化
+apt-get update
+apt-get install -y curl rsync nginx mariadb-server mariadb-client certbot python3-certbot-nginx
+# Node 请用 nodejs 官方源或 apt 安装到 /usr/bin，不要用 nvm 装在 root 家目录——
+# 服务用户 infogather 无法执行它，脚本会在第 5 步明确报错。
 ```
 
-`--emit` 支持 `db` / `nginx` / `unit` / `env`，产物打到 stdout、提示打到 stderr，可直接重定向成文件。
+### 第 1 步 · 取代码（二选一）
 
-脚本会依次处理：环境检查 → 参数采集与校验 → 建系统用户与目录 → 同步代码 → 装生产依赖并写 `.env`(600) → 建库建用户（`localhost`/`127.0.0.1`/`%`）并跑迁移与种子 → systemd 单元 → nginx 站点（`client_max_body_size 16m`、`proxy_read_timeout 300s`、`/sw.js` 不缓存）→ 健康检查 → 可选 certbot。
+**方式 A：git 克隆**（后续可用 `git pull` 升级）
 
-注意事项：
+```bash
+git clone git@github.com:maxwell4231234/InfoGather.git /opt/src/infogather
+cd /opt/src/infogather
+```
 
-- 需要 root；非交互终端（CI、`ssh host bash deploy.sh`）会自动采用环境变量与默认值。
-- `APP_DIR` 与 `INFO_DATA_DIR` 必须不同，图片目录不能放在程序目录内（同步会覆盖）。
-- 重跑脚本只更新代码与配置，不会删除数据库与图片（`data/.env` 受 rsync 排除保护）。
-- 生产环境的 MariaDB 端口以实际为准（若用 Docker 发布到 3307，`DB_PORT` 需对应）。
-- `deploy/deploy.sh` 的第 3–9 步需要真实 root 环境，作者环境无 root，仅验证到参数校验、产物（SQL 已在真实 MariaDB 执行、systemd 单元已过 `systemd-analyze verify`）层面。
+**方式 B：下载 Release 发布包**（生产机不必装 git）
+
+```bash
+VERSION=3.2.1
+BASE=https://github.com/maxwell4231234/InfoGather/releases/download/v${VERSION}
+curl -fLO ${BASE}/infogather-${VERSION}.tar.gz
+curl -fLO ${BASE}/SHA256SUMS
+
+# 必须先校验：哈希不一致说明下载损坏或被篡改，不要继续
+sha256sum -c SHA256SUMS
+
+mkdir -p /opt/src/infogather
+tar -xzf infogather-${VERSION}.tar.gz -C /opt/src/infogather --strip-components=1
+cd /opt/src/infogather
+```
+
+发布包（47 文件 / 216 KB）与仓库对应 tag 完全一致，**不含** `node_modules`、`data/`、`dist/`，依赖由第 5 步用 `npm ci` 还原。
+
+### 第 2 步 · 先试运行，只看不改
+
+```bash
+bash deploy/deploy.sh --check
+```
+
+非 root 也能跑，打印将要执行的 9 步、解析出的全部参数和生成的 SQL/nginx/unit 内容，用来在真机改动前发现端口、库名、路径这类配置错误。
+
+### 第 3 步 · 正式部署
+
+```bash
+sudo bash deploy/deploy.sh          # 交互式：逐项询问，回车即取默认值（推荐）
+```
+
+无人值守（CI、`ssh host bash deploy.sh` 等无 tty 场景会**自动**采用环境变量与默认值）：
+
+```bash
+sudo SERVER_NAME=ig.example.com \
+     DB_ADMIN_PASSWORD='MariaDB root 密码' \
+     ADMIN_PASSWORD='后台 admin 密码（≥8 位）' \
+     bash deploy/deploy.sh --yes
+```
+
+脚本的 9 步与落点：
+
+| # | 步骤 | 做了什么 |
+| --- | --- | --- |
+| 1 | 环境检查 | Node ≥ 20.6 / npm / mariadb 客户端 / nginx / 源码完整性；Node 不在标准路径会警告 |
+| 2 | 部署参数 | 采集并校验 `SERVER_NAME`、路径、端口、库名；`--check`/`--emit` 也走这一步 |
+| 3 | 用户与目录 | 建系统用户 `infogather`（nologin）；`/opt/infogather` 750、`/var/lib/infogather` 700、uploads 755 |
+| 4 | 复制程序 | `rsync -a --delete`，排除 `node_modules`、`.git`、`data`、`*.log`、`.env`；无 rsync 回退 tar |
+| 5 | 依赖与配置 | 以服务用户身份 `npm ci --omit=dev`；写 `/opt/infogather/.env`（600） |
+| 6 | 初始化数据库 | 建库建用户（`localhost` / `127.0.0.1` / `%`）+ `utf8mb4_unicode_ci`；跑迁移与种子账号 |
+| 7 | systemd | `/etc/systemd/system/infogather.service`，`Restart=always`、`NoNewPrivileges`、`ReadWritePaths=数据目录` |
+| 8 | nginx | `/etc/nginx/sites-available/infogather.conf`：`client_max_body_size 16m`、`proxy_read_timeout 300s`、`/sw.js` 强制 `no-cache` |
+| 9 | 自检与证书 | 30 次轮询 `127.0.0.1:3000/api/health`，失败打印 `journalctl` 后退出；可选 `certbot --nginx --redirect` 签证书 |
+
+可预置的环境变量（有值则跳过对应提问）：
+
+`SERVER_NAME`、`APP_DIR`(默认 `/opt/infogather`)、`APP_PORT`(3000)、`APP_USER`(infogather)、`INFO_DATA_DIR`(`/var/lib/infogather`)、`INFO_UPLOAD_DIR`、`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`、`DB_ADMIN_USER`/`DB_ADMIN_PASSWORD`、`ADMIN_PASSWORD`、`SETUP_NGINX`、`ENABLE_TLS`、`CREATE_TEST_DB`。
+
+### 第 4 步 · 部署后自检
+
+```bash
+systemctl status infogather --no-pager
+curl -s http://127.0.0.1:3000/api/health                    # 应返回 ok
+curl -sI https://ig.example.com/sw.js | grep -i cache-control  # 应含 no-cache
+journalctl -u infogather -n 50 --no-pager
+cat /var/lib/infogather/INITIAL_ACCOUNTS.txt                # 4 个账号与随机密码（600）
+```
+
+采集端 `https://域名/pwa/`、后台 `https://域名/admin/`。**HTTP 下相机不可用、PWA 无法安装**，正式使用必须走 HTTPS。
+
+### 第 5 步 · 升级与备份
+
+```bash
+cd /opt/src/infogather && git pull     # 或用新版本发布包覆盖
+sudo bash deploy/deploy.sh             # 重跑：更新代码与配置，data/ 与 .env 受 rsync 排除保护
+```
+
+改动数据库结构或大版本升级前**先备份并实测可恢复**：
+
+```bash
+TS=$(date -u +%Y%m%dT%H%M%SZ)
+mysqldump --single-transaction --routines --triggers -u root -p infogather | gzip > /root/ig-${TS}.sql.gz
+tar -czf /root/ig-uploads-${TS}.tar.gz -C /var/lib/infogather uploads
+
+# 恢复演练：灌进临时库验证，绝不直接往生产库灌
+mysql -u root -p -e "CREATE DATABASE ig_restore_check CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+gunzip -c /root/ig-${TS}.sql.gz | mysql -u root -p ig_restore_check && echo "备份可恢复"
+mysql -u root -p -e "DROP DATABASE ig_restore_check"
+```
+
+**前端有改动时必须同时升 `public/sw.js` 的 `CACHE` 版本号**，否则老客户端会继续用旧缓存（当前 `infogather-shell-v6`）。
+
+### 第 6 步 · 常见问题
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 上传大图报 413 | nginx `client_max_body_size` 太小；改到 ≥16m 后 `nginx -t && systemctl reload nginx` |
+| 服务起不来，日志报 MODULE_NOT_FOUND | `npm ci` 未跑完或 Node 版本过低；`cd /opt/infogather && sudo -u infogather npm ci --omit=dev` |
+| 日志报 EACCES / 连不上库 | `.env` 权限或密码不符；确认 600 且属主为 `infogather`，容器化 MariaDB 端口按实际改 `DB_PORT` |
+| 手机打不开相机、装不了 PWA | 不是 HTTPS 或证书无效；先跑 certbot |
+| 升级后界面没变 | SW 缓存未升版；改 `public/sw.js` 的 `CACHE` 后重跑部署 |
+| 图片目录被清空 | 图片目录放进了程序目录；`INFO_UPLOAD_DIR` 必须在 `APP_DIR` 之外 |
+
+### 只取配置产物（接入自有自动化）
+
+```bash
+bash deploy/deploy.sh --emit nginx > ./infogather.conf   # db | nginx | unit | env
+```
+
+产物打到 stdout、提示打到 stderr，可直接重定向成文件。作者环境无 root，第 3–9 步未在真机全跑：SQL 已在真实 MariaDB 执行、systemd 单元已过 `systemd-analyze verify`、nginx 配置在服务器上 `nginx -t` 通过。
 
 ## 已知取舍
 

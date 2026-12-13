@@ -1,0 +1,51 @@
+name: Release
+
+# 打 tag 即发布：自动按 tag 源码打包（git archive，遵守 .gitattributes 的 export-ignore），
+# 生成 SHA256SUMS 一并上传，包名 infogather-<版本>.tar.gz。
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 打包并生成校验和
+        id: pkg
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          ver="${tag#v}"
+          pkg="infogather-${ver}.tar.gz"
+          # 前缀目录 + export-ignore：产物即部署包，不含 .github / .gitignore / 复验脚本
+          git archive --format=tar.gz --prefix="infogather-${ver}/" -o "$pkg" "$tag"
+          sha256sum "$pkg" > SHA256SUMS
+          echo "包内文件数：$(tar -tzf "$pkg" | wc -l)"
+          echo "包体积：$(du -h "$pkg" | cut -f1)"
+          cat SHA256SUMS
+          echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          gh release create "$tag" "${{ steps.pkg.outputs.pkg }}" SHA256SUMS \
+            --title "InfoGather ${tag}" \
+            --notes-from-tag \
+            --verify-tag
