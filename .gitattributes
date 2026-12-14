@@ -5,3 +5,4 @@
 .prod-verify.mjs export-ignore
 .prod-verify-mx2.mjs export-ignore
 .prod-verify-wm.mjs export-ignore
+.prod-verify-mask.mjs export-ignore
