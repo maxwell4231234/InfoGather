@@ -107,7 +107,7 @@ PORT=3000 npm start        # 等价 node start.mjs
 # API 验收（103 项）：自带临时服务实例，使用独立测试库
 DB_NAME=infogather DB_USER=... DB_PASSWORD=... TEST_DB_NAME=infogather_test npm run smoke
 
-# 浏览器验收（62 项，需 Chrome；可用 CHROME_PATH 指定）
+# 浏览器验收（66 项，需 Chrome；可用 CHROME_PATH 指定）
 DB_NAME=infogather DB_USER=... DB_PASSWORD=... TEST_DB_NAME=infogather_ui_test npm run e2e
 
 npm test        # 两套依次跑
@@ -149,7 +149,7 @@ cd /opt/src/infogather
 **方式 B：下载 Release 发布包**（生产机不必装 git）
 
 ```bash
-VERSION=3.2.2
+VERSION=3.2.3
 BASE=https://github.com/maxwell4231234/InfoGather/releases/download/v${VERSION}
 curl -fLO ${BASE}/infogather-${VERSION}.tar.gz
 curl -fLO ${BASE}/SHA256SUMS

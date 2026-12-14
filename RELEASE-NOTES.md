@@ -1,10 +1,10 @@
-# 发布说明 · InfoGather 3.2.2
+# 发布说明 · InfoGather 3.2.3
 
 发布日期：2026-12-14
-包名：`infogather-3.2.2.tar.gz`（MariaDB + nginx + Debian 部署版）
+包名：`infogather-3.2.3.tar.gz`（MariaDB + nginx + Debian 部署版）
 
-> **3.2.2 是交互口径变更**：所有弹出的抽屉 / 弹窗 / 二次确认**只能点按钮或按 `Esc` 关闭**，
-> 点遮罩或页面其它位置不再退出，避免误触把已填内容丢掉。
+> **3.2.3 是缺陷修复**：后台「+ 新建用户」被误判成「编辑用户」——账号框不可输入、
+> 保存报「用户不存在」，实际无法新建任何账号。修复后新建/编辑互不干扰。
 
 ## 这个包是什么
 
@@ -32,7 +32,7 @@ public/                   前端（原生 ESM，无构建步骤）
   admin/                    管理后台
 scripts/migrate.mjs       建表 + 种子（部署脚本第 6 步调用）
 scripts/smoke-test.mjs    API 验收（103 项）
-scripts/e2e-ui.mjs        浏览器验收（62 项，需 Chrome）
+scripts/e2e-ui.mjs        浏览器验收（66 项，需 Chrome）
 .env.example              环境变量模板
 README.md                 开发/部署/测试说明
 INFOGATHER-SPEC-v3.0.md   完整功能规格（供二次开发或其它 agent 参考）
@@ -41,8 +41,8 @@ INFOGATHER-SPEC-v3.0.md   完整功能规格（供二次开发或其它 agent �
 ## 安装
 
 ```bash
-tar -xzf infogather-3.2.2.tar.gz
-cd infogather-3.2.2
+tar -xzf infogather-3.2.3.tar.gz
+cd infogather-3.2.3
 sudo bash deploy/deploy.sh            # 交互式，逐项确认
 sudo bash deploy/deploy.sh --check    # 先试运行看参数与计划（非 root 也可）
 ```
@@ -56,7 +56,32 @@ sudo bash deploy/deploy.sh --check    # 先试运行看参数与计划（非 roo
 
 手工部署请参考 `README.md` 与 `.env.example`。
 
-## 本版变更：弹层只能靠按钮关闭
+## 本版变更：新建用户被误判成「编辑用户」
+
+**现象**：后台「用户与权限」点 **「+ 新建用户」**，抽屉标题却是「编辑用户」，**账号输入框变灰不可输入**（下面还提示“账号创建后不可修改”）；填完姓名密码点保存，右上角弹出红色 **「用户不存在」**，账号建不出来。
+
+**根因**：按钮注册监听时把函数本体直接当回调传了：
+
+```js
+// 修复前
+document.getElementById('newUser').addEventListener('click', openUserEditor);
+// openUserEditor(u) 里 const isEdit = !!u  → 收到的是 MouseEvent，恒为真
+```
+
+于是 `u` 变成 MouseEvent：`isEdit` 为真 → 账号框 `disabled`、标题走「编辑」分支；保存时读 `u.id` 为 `undefined` → 请求 `PUT /admin/users/undefined` → 服务端 `asInt` 后查不到记录 → `404 用户不存在`。
+
+**改法**（两处，`public/admin/admin.js`）：
+
+| 位置 | 处理 |
+| --- | --- |
+| 绑定 | `addEventListener('click', () => openUserEditor())`，不再把事件对象透传 |
+| 函数入口 | 只认「带合法 `id` 的对象」为用户，其它一律按新建处理（防御性兜底，避免同类误传再犯） |
+
+**影响面**：只影响后台新建用户；「编辑」「停用」本来就传真实用户对象，行为不变；接口与数据库未改。
+
+配套：Service Worker 缓存 `v7 → v8`（否则老客户端仍跑旧脚本）；`e2e-ui.mjs` 新增 4 条回归——弹「新建用户」标题、账号框可编辑且为空、保存后抽屉关闭、新账号出现在列表，浏览器验收 62 → **66 项**。
+
+## 3.2.2：弹层只能靠按钮关闭
 
 **现象**：后台「编辑项目」抽屉、记录详情、用户编辑、删除确认，以及采集端「账号」面板，点一下遮罩空白处就整体消失，正在填的内容（尤其矩阵多行、字段半填状态）直接丢失。
 
@@ -136,7 +161,7 @@ sudo bash deploy/deploy.sh --check    # 先试运行看参数与计划（非 roo
 | 验证项 | 方式 | 结果 |
 | --- | --- | --- |
 | API 验收 | 独立测试库跑 `scripts/smoke-test.mjs` | 103/103 通过 |
-| 浏览器验收 | Puppeteer 移动视口 390×844 | 60/60 通过 |
+| 浏览器验收 | Puppeteer 移动视口 390×844 | 66/66 通过 |
 | 建库 SQL | 生成的 SQL 在真实 MariaDB 11.4 执行 | 通过（3 库 + 3 host 用户） |
 | 迁移与种子 | 用新建库跑 `scripts/migrate.mjs` | 12 表 + 4 账号 + 凭据文件 600 |
 | systemd 单元 | `systemd-analyze verify` | 通过 |
@@ -149,6 +174,7 @@ sudo bash deploy/deploy.sh --check    # 先试运行看参数与计划（非 roo
 | 矩阵列后台配置器 | 真浏览器选类型 → 加固定行 → 加子列 | 通过 |
 | 矩阵新子列（3.2.0） | 编号/图片/单选/多选/执行人：上传 → 提交 → 详情 → 导出 | 通过（序号与执行人服务端回填、图片按行嵌入） |
 | 水印口径（3.2.1） | 真浏览器拍照 → 读草稿水印文案 | 含执行人与时间；**不含**项目名/编号/字段名/定位（6 条断言） |
+| 新建用户（3.2.3） | 真浏览器点「+ 新建用户」→ 输账号 → 保存 | 标题为「新建用户」、账号框可输入、落库成功并出现在列表 |
 
 **尚未验证**：`deploy.sh` 第 3–9 步的 `useradd` / `systemctl` / `nginx reload` / `certbot` 需要真实 root 环境，未在 root 下实跑。
 

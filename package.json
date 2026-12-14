@@ -1,6 +1,6 @@
 {
   "name": "infogather",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "private": true,
   "type": "module",
   "description": "资料收集 PWA 系统（MariaDB 版）",

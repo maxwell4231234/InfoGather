@@ -466,6 +466,31 @@ async function main() {
     await adminPage.evaluate(() => document.querySelector('.drawer-head [data-close]').click());
     await new Promise((r) => setTimeout(r, 200));
 
+    /* ─────────── 10b. 新建用户（回归：新建被误判成编辑） ─────────── */
+    section('验收 10b：新建用户可输入账号并保存');
+    // 修复前「+ 新建用户」直接把 openUserEditor 当回调，MouseEvent 被当成用户对象 →
+    // 标题变「编辑用户」、账号框禁用，保存走 PUT /admin/users/undefined → 提示「用户不存在」
+    await adminPage.evaluate(() => document.getElementById('newUser').click());
+    await adminPage.waitForSelector('.drawer-mask #uName', { timeout: 8000 });
+    await new Promise((r) => setTimeout(r, 200));
+    const newTitle = await adminPage.$eval('.drawer-head h3', (el) => el.textContent.trim());
+    const accState = await adminPage.$eval('#uName', (el) => ({ disabled: el.disabled, value: el.value }));
+    check('点「新建用户」弹出「新建用户」抽屉', newTitle === '新建用户', newTitle);
+    check('账号输入框可编辑且为空', accState.disabled === false && accState.value === '', JSON.stringify(accState));
+
+    const newAccount = `ui${Date.now().toString(36).slice(-6)}`;
+    await adminPage.type('#uName', newAccount);
+    await adminPage.type('#uReal', 'UI 新建');
+    await adminPage.type('#uPwd', 'abc123');
+    await adminPage.evaluate(() => document.getElementById('saveUser').click());
+    await new Promise((r) => setTimeout(r, 900));
+    const afterSave = await adminPage.evaluate((acc) => ({
+      drawers: document.querySelectorAll('.drawer-mask').length,
+      hit: [...document.querySelectorAll('tr[data-uid] b')].some((b) => b.textContent.trim() === acc),
+    }), newAccount);
+    check('保存后抽屉关闭', afterSave.drawers === 0, `剩余 ${afterSave.drawers} 个`);
+    check('新账号出现在列表中', afterSave.hit, newAccount);
+
     /* ─────────── 11. 矩阵列录入 ─────────── */
     section('验收 11：矩阵列录入（行 × 列）');
     const mxProject = await req('/admin/projects', {

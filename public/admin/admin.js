@@ -680,7 +680,8 @@ async function renderUsers() {
       </div>
     </div>`;
 
-  document.getElementById('newUser').addEventListener('click', openUserEditor);
+  // 必须包一层：直接传函数会把 MouseEvent 当 u 传进去，导致「新建」被误判成「编辑」
+  document.getElementById('newUser').addEventListener('click', () => openUserEditor());
 
   bindBodyClick(async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -750,8 +751,10 @@ async function renderUsers() {
 
   await loadPerm();
 
-  function openUserEditor(u) {
+  function openUserEditor(target) {
     if (document.querySelector('.drawer-mask')) return; // 抽屉单例，避免叠层
+    // 只认带 id 的用户对象；传进来事件、undefined 等一律按「新建」处理（防御性兜底）
+    const u = target && Number.isFinite(Number(target.id)) && target.id !== null ? target : null;
     const isEdit = !!u;
     const mask = document.createElement('div');
     mask.className = 'drawer-mask';
