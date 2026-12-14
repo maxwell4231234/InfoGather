@@ -1,10 +1,10 @@
-# 发布说明 · InfoGather 3.2.1
+# 发布说明 · InfoGather 3.2.2
 
-发布日期：2026-12-13
-包名：`infogather-3.2.1.tar.gz`（MariaDB + nginx + Debian 部署版）
+发布日期：2026-12-14
+包名：`infogather-3.2.2.tar.gz`（MariaDB + nginx + Debian 部署版）
 
-> **3.2.1 是水印口径变更**：照片水印只保留**执行人 + 拍摄时间**，项目名、记录编号、字段名不再出现在画面上。
-> 模板变量机制保留，后台「系统设置 → 水印默认值」仍可改。已上传的老照片是**烧录进像素**的，无法追溯修改。
+> **3.2.2 是交互口径变更**：所有弹出的抽屉 / 弹窗 / 二次确认**只能点按钮或按 `Esc` 关闭**，
+> 点遮罩或页面其它位置不再退出，避免误触把已填内容丢掉。
 
 ## 这个包是什么
 
@@ -32,7 +32,7 @@ public/                   前端（原生 ESM，无构建步骤）
   admin/                    管理后台
 scripts/migrate.mjs       建表 + 种子（部署脚本第 6 步调用）
 scripts/smoke-test.mjs    API 验收（103 项）
-scripts/e2e-ui.mjs        浏览器验收（60 项，需 Chrome）
+scripts/e2e-ui.mjs        浏览器验收（62 项，需 Chrome）
 .env.example              环境变量模板
 README.md                 开发/部署/测试说明
 INFOGATHER-SPEC-v3.0.md   完整功能规格（供二次开发或其它 agent 参考）
@@ -41,8 +41,8 @@ INFOGATHER-SPEC-v3.0.md   完整功能规格（供二次开发或其它 agent �
 ## 安装
 
 ```bash
-tar -xzf infogather-3.2.1.tar.gz
-cd infogather-3.2.1
+tar -xzf infogather-3.2.2.tar.gz
+cd infogather-3.2.2
 sudo bash deploy/deploy.sh            # 交互式，逐项确认
 sudo bash deploy/deploy.sh --check    # 先试运行看参数与计划（非 root 也可）
 ```
@@ -56,7 +56,30 @@ sudo bash deploy/deploy.sh --check    # 先试运行看参数与计划（非 roo
 
 手工部署请参考 `README.md` 与 `.env.example`。
 
-## 本版变更：水印只保留人员与时间
+## 本版变更：弹层只能靠按钮关闭
+
+**现象**：后台「编辑项目」抽屉、记录详情、用户编辑、删除确认，以及采集端「账号」面板，点一下遮罩空白处就整体消失，正在填的内容（尤其矩阵多行、字段半填状态）直接丢失。
+
+**改法**：遮罩层不再响应用户点击，退出只保留三个明确入口——
+
+| 退出方式 | 说明 |
+| --- | --- |
+| 面板内按钮 | 「保存」「取消」「确定」等 |
+| 右上角（或底部）「关闭」 | 抽屉与弹窗都有 |
+| 键盘 `Esc` | 桌面端保留，移动端无此键 |
+
+改动位置（5 处遮罩点击全部收口）：
+
+| 文件 | 弹层 |
+| --- | --- |
+| `public/admin/admin-projects.js` | 编辑项目抽屉 |
+| `public/admin/admin.js` | 记录详情抽屉、编辑用户抽屉 |
+| `public/common.js` | `confirmDialog` 二次确认（删草稿、删记录、批量删除等） |
+| `public/pwa/app.js` | 采集端「账号」面板 |
+
+副作用与配套：Service Worker 缓存 `v6 → v7`；`e2e-ui.mjs` 新增 2 条回归（点遮罩后抽屉 / 确认框仍存在），浏览器验收 60 → **62 项**。规格已补「8.0 弹层交互约定」。
+
+## 3.2.1：水印只保留人员与时间
 
 ```
 旧：{项目名称} | 编号:{记录编号} | {执行人} | {拍摄时间}

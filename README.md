@@ -149,7 +149,7 @@ cd /opt/src/infogather
 **方式 B：下载 Release 发布包**（生产机不必装 git）
 
 ```bash
-VERSION=3.2.1
+VERSION=3.2.2
 BASE=https://github.com/maxwell4231234/InfoGather/releases/download/v${VERSION}
 curl -fLO ${BASE}/infogather-${VERSION}.tar.gz
 curl -fLO ${BASE}/SHA256SUMS
