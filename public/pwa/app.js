@@ -69,8 +69,9 @@ async function openUserMenu() {
     </div>`;
   document.body.appendChild(mask);
   mask.addEventListener('click', async (e) => {
+    // 点遮罩不关闭：只能点面板内的按钮（关闭 / 退出登录 / 管理后台）
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (!act && e.target !== mask) return;
+    if (!act) return;
     if (act === 'admin') { location.href = '/admin/'; return; }
     if (act === 'logout') {
       try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ }

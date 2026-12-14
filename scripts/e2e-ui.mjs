@@ -320,6 +320,10 @@ async function main() {
     await page.click('[data-del-draft]');
     await page.waitForSelector('.modal-mask [data-act="cancel"]', { timeout: 5000 });
     check('删除草稿弹出二次确认', true);
+    await page.mouse.click(8, 8); // 点遮罩空白处
+    await new Promise((r) => setTimeout(r, 300));
+    const maskStill = await page.$$eval('.modal-mask', (els) => els.length);
+    check('点遮罩不会关闭确认框', maskStill === 1, `剩余 ${maskStill}`);
     await page.click('.modal-mask [data-act="cancel"]');
     await new Promise((r) => setTimeout(r, 400));
     const stillThere = await page.$$eval('[data-del-draft]', (els) => els.length);
@@ -433,6 +437,11 @@ async function main() {
     await new Promise((r) => setTimeout(r, 250));
     const opened = await maskCount();
     check('点一次「编辑」只打开一个抽屉', opened === 1, `实际 ${opened} 个`);
+
+    await adminPage.mouse.click(20, 300); // 点抽屉外的遮罩空白处
+    await new Promise((r) => setTimeout(r, 250));
+    const outsideClick = await maskCount();
+    check('点遮罩不会关闭抽屉', outsideClick === 1, `剩余 ${outsideClick} 个`);
 
     await adminPage.evaluate(() => document.querySelector('.drawer-head [data-act="close"]').click());
     await new Promise((r) => setTimeout(r, 250));

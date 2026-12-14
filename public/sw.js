@@ -1,5 +1,5 @@
 /* Service Worker：应用壳缓存 + 接口只走网络 */
-const CACHE = 'infogather-shell-v6';
+const CACHE = 'infogather-shell-v7';
 const SHELL = [
   '/pwa/',
   '/pwa/app.js',

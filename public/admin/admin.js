@@ -529,7 +529,8 @@ async function renderData() {
       </div>`;
     document.body.appendChild(mask);
     mask.addEventListener('click', async (e) => {
-      if (e.target === mask || e.target.closest('[data-close]')) { mask.remove(); return; }
+      // 点遮罩不关闭：只能点右上角「关闭」
+      if (e.target.closest('[data-close]')) { mask.remove(); return; }
       const big = e.target.closest('[data-big]');
       if (big) { window.open(big.dataset.big, '_blank'); return; }
       if (e.target.closest('[data-act="del"]')) {
@@ -819,7 +820,8 @@ async function renderUsers() {
     });
 
     mask.addEventListener('click', (e) => {
-      if (e.target === mask || e.target.closest('[data-close]')) close();
+      // 点遮罩不关闭：只能点「保存」「取消」或右上角「关闭」
+      if (e.target.closest('[data-close]')) close();
     });
   }
 }

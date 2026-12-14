@@ -447,7 +447,7 @@ export async function openProjectEditor(projectId, { onSaved } = {}) {
     listEl.lastElementChild?.querySelector('[data-k="name"]')?.focus();
   });
 
-  /* 关闭：点「关闭/取消」、点遮罩、按 Esc 都走同一条路径，且只执行一次 */
+  /* 关闭：点「关闭/取消」、按 Esc 走同一条路径，且只执行一次；点遮罩不关闭 */
   const close = () => {
     if (!mask.isConnected) return;
     document.removeEventListener('keydown', onKey);
@@ -502,6 +502,7 @@ export async function openProjectEditor(projectId, { onSaved } = {}) {
   });
 
   mask.addEventListener('click', (e) => {
-    if (e.target === mask || e.target.closest('[data-act="close"]')) close();
+    // 点遮罩不关闭：只能点「保存」「取消」或右上角「关闭」
+    if (e.target.closest('[data-act="close"]')) close();
   });
 }

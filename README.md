@@ -107,7 +107,7 @@ PORT=3000 npm start        # 等价 node start.mjs
 # API 验收（103 项）：自带临时服务实例，使用独立测试库
 DB_NAME=infogather DB_USER=... DB_PASSWORD=... TEST_DB_NAME=infogather_test npm run smoke
 
-# 浏览器验收（60 项，需 Chrome；可用 CHROME_PATH 指定）
+# 浏览器验收（62 项，需 Chrome；可用 CHROME_PATH 指定）
 DB_NAME=infogather DB_USER=... DB_PASSWORD=... TEST_DB_NAME=infogather_ui_test npm run e2e
 
 npm test        # 两套依次跑

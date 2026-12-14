@@ -110,7 +110,7 @@ export function confirmDialog({ title = '请确认', message = '', okText = '确
     document.body.appendChild(mask);
     const close = (v) => { mask.remove(); resolve(v); };
     mask.addEventListener('click', (e) => {
-      if (e.target === mask) return close(false);
+      // 点遮罩不关闭：只能通过「取消 / 确定」退出，避免误触丢失已填内容
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'ok') close(true);
       if (act === 'cancel') close(false);
